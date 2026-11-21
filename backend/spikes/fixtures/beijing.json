@@ -1,0 +1,24 @@
+{
+  "captured_at": "2026-11-20",
+  "source": "spikes/08_amap_toolbox.py（真实高德 MCP 返回，已过滤子点位）",
+  "pois": [
+    {"poi_id": "B000A8UIN8", "name": "故宫博物院", "address": "景山前街4号", "typecode": "110201|140100", "longitude": 116.397029, "latitude": 39.917839, "rating": 4.9, "opentime": "08:30-17:00", "level": "AAAAA"},
+    {"poi_id": "FIXTURE-2", "name": "天安门广场", "address": "东长安街", "typecode": "110210|110105", "longitude": 116.397755, "latitude": 39.903182, "rating": 4.9},
+    {"poi_id": "FIXTURE-3", "name": "中国国家博物馆", "address": "东长安街16号", "typecode": "140100", "longitude": 116.401304, "latitude": 39.905374, "rating": 4.9},
+    {"poi_id": "FIXTURE-4", "name": "景山公园", "address": "景山西街44号", "typecode": "110201", "longitude": 116.396, "latitude": 39.925, "rating": 4.6},
+    {"poi_id": "FIXTURE-5", "name": "南锣鼓巷", "address": "南锣鼓巷", "typecode": "110200", "longitude": 116.402394, "latitude": 39.937182, "rating": 4.8},
+    {"poi_id": "FIXTURE-6", "name": "太庙", "address": "东长安街", "typecode": "110205", "longitude": 116.399898, "latitude": 39.911374, "rating": 4.7},
+    {"poi_id": "FIXTURE-7", "name": "毛主席纪念堂", "address": "前门东大街", "typecode": "110204", "longitude": 116.397815, "latitude": 39.902517, "rating": 4.6},
+    {"poi_id": "FIXTURE-8", "name": "老舍故居", "address": "丰富胡同19号", "typecode": "110204", "longitude": 116.408367, "latitude": 39.91863, "rating": 4.5}
+  ],
+  "hotels": [
+    {"poi_id": "H-1", "name": "北京饭店", "address": "东长安街33号", "typecode": "100000", "longitude": 116.407, "latitude": 39.909, "rating": 4.7},
+    {"poi_id": "H-2", "name": "王府井大酒店", "address": "王府井大街57号", "typecode": "100000", "longitude": 116.411, "latitude": 39.914, "rating": 4.5},
+    {"poi_id": "H-3", "name": "前门客栈", "address": "前门大街18号", "typecode": "100000", "longitude": 116.397, "latitude": 39.897, "rating": 4.3}
+  ],
+  "weather": [
+    {"date": "2026-11-21", "day_weather": "晴", "night_weather": "晴", "day_temp": 6, "night_temp": -3, "wind_direction": "西南", "wind_power": "1-3"},
+    {"date": "2026-11-22", "day_weather": "多云", "night_weather": "多云", "day_temp": 4, "night_temp": -1, "wind_direction": "北", "wind_power": "1-3"},
+    {"date": "2026-11-23", "day_weather": "晴", "night_weather": "晴", "day_temp": 8, "night_temp": -4, "wind_direction": "西北", "wind_power": "1-3"}
+  ]
+}
