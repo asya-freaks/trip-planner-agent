@@ -202,7 +202,11 @@ class LlmComposer:
                 "weather_info": weather,          # 规则4：天气只信工具
             }
         )
-        return plan.model_copy(update={"budget": recompute_budget(days)})
+        budget = recompute_budget(days)
+        if budget.total == 0:
+            # 全 0 说明模型一个价格都没给：宁可不显示预算，也不要展示一个假的"¥0"
+            budget = None
+        return plan.model_copy(update={"budget": budget})
 
     # ---------- token ----------
     @staticmethod
