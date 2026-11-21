@@ -107,6 +107,7 @@ class MockComposer:
         weather: list[WeatherInfo],
         hotels: list[PoiCandidate],
         feedback: list[str],
+        current: TripPlan | None = None,
     ) -> TripPlan:
         await asyncio.sleep(0.05)
         start = date.fromisoformat(request.start_date)

@@ -117,7 +117,12 @@ class Nodes:
                 state.get("hotels", []),
                 state.get("validation_errors", []),
             )
-            return {"draft": draft, "trace": [_trace("compose", True, started)]}
+            usage = getattr(self.composer, "last_usage", None) or {}
+            return {
+                "draft": draft,
+                "token_usage": usage,
+                "trace": [_trace("compose", True, started)],
+            }
         except Exception as exc:
             return {
                 "draft": None,
@@ -139,22 +144,62 @@ class Nodes:
             "trace": [_trace("validate", not errors, started)],
         }
 
-    # ---------- 修复 ----------
+    # ---------- 修复（三级阶梯：机械 → 模型 → 降级）----------
     async def repair(self, state: TripState) -> dict:
         started = time.perf_counter()
         attempts = state.get("repair_attempts", 0) + 1
-        draft = state.get("draft")
-        if draft is None:
-            return {
-                "repair_attempts": attempts,
-                "trace": [_trace("repair", False, started, "没有草案")],
-                "errors": ["无法修复：没有草案"],
-            }
+        request = state["request"]
+        draft: TripPlan | None = state.get("draft")
+        notes: list[str] = []
+        usage: dict[str, int] = {}
 
-        fixed, notes = mechanical_repair(draft)
+        if draft is None:
+            # 没有草案可修：只能让模型从头来一次
+            try:
+                draft = await self.composer.compose(
+                    request,
+                    state.get("attractions", []),
+                    state.get("weather", []),
+                    state.get("hotels", []),
+                    state.get("validation_errors", []),
+                )
+                usage = getattr(self.composer, "last_usage", None) or {}
+                notes.append("没有草案，已请求模型重新生成")
+            except Exception as exc:
+                return {
+                    "repair_attempts": attempts,
+                    "trace": [_trace("repair", False, started, str(exc))],
+                    "errors": [f"模型重生成失败：{exc}"],
+                }
+        else:
+            # 第 1 级：机械修复（免费、确定）
+            fixed, notes = mechanical_repair(draft)
+            remaining = validate_plan(fixed, request)
+
+            # 第 2 级：机械修不动的，带错误清单问模型一次
+            if remaining:
+                try:
+                    fixed = await self.composer.compose(
+                        request,
+                        state.get("attractions", []),
+                        state.get("weather", []),
+                        state.get("hotels", []),
+                        remaining,
+                        current=fixed,
+                    )
+                    usage = getattr(self.composer, "last_usage", None) or {}
+                    notes.append(
+                        f"机械修复后仍有 {len(remaining)} 条问题，已请求模型修正："
+                        + "；".join(remaining[:3])
+                    )
+                except Exception as exc:
+                    notes.append(f"模型修复失败，保留机械修复结果：{exc}")
+            draft = fixed
+
         return {
-            "draft": fixed,
+            "draft": draft,
             "repair_attempts": attempts,
+            "token_usage": usage,
             "trace": [_trace("repair", True, started)],
             "errors": notes,
         }

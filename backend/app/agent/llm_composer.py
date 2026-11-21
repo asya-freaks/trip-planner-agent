@@ -35,6 +35,7 @@ class LlmComposer:
         # 供上层（trace / 阶段3 token 统计）读取
         self.last_usage: dict[str, int] = {}
         self.last_stats: dict[str, int] = {}
+        self.last_prompt: str = ""
 
     # ---------- 对外 ----------
     async def compose(
@@ -44,8 +45,12 @@ class LlmComposer:
         weather: list[WeatherInfo],
         hotels: list[PoiCandidate],
         feedback: list[str],
+        current: TripPlan | None = None,
     ) -> TripPlan:
-        prompt = self._build_prompt(request, attractions, weather, hotels, feedback)
+        """feedback 非空 = 修复模式；current 是上一版，用来让模型"只改问题，别重写"。"""
+
+        prompt = self._build_prompt(request, attractions, weather, hotels, feedback, current)
+        self.last_prompt = prompt  # 排障用：修复时能看到到底喂了什么
 
         try:
             result = await self._structured.ainvoke(prompt)
@@ -68,6 +73,7 @@ class LlmComposer:
         weather: list[WeatherInfo],
         hotels: list[PoiCandidate],
         feedback: list[str],
+        current: TripPlan | None = None,
     ) -> str:
         prompt = COMPOSE_USER_TEMPLATE.format(
             city=request.city,
@@ -83,8 +89,27 @@ class LlmComposer:
             weather=self._format_weather(weather),
         )
         if feedback:
-            prompt += "\n" + REPAIR_TEMPLATE.format(validation_errors="\n".join(f"- {e}" for e in feedback))
+            prompt += "\n" + REPAIR_TEMPLATE.format(
+                validation_errors="\n".join(f"- {e}" for e in feedback)
+            )
+            if current is not None:
+                prompt += "\n当前版本（只修正上面的问题，其余保持不变，不要重写文案）：\n"
+                prompt += self._format_plan_digest(current)
         return COMPOSE_SYSTEM + "\n\n" + prompt
+
+    @staticmethod
+    def _format_plan_digest(plan: TripPlan) -> str:
+        """只给"每天有什么"，不给描述文案——修复不需要 2000 token 的上下文。"""
+
+        lines = []
+        for day in plan.days:
+            names = "、".join(a.name for a in day.attractions) or "无"
+            hotel = day.hotel.name if day.hotel else "无"
+            meals = "、".join(sorted(m.type for m in day.meals)) or "无"
+            lines.append(
+                f"- {day.date}（day_index={day.day_index}）景点：{names}；酒店：{hotel}；餐次：{meals}"
+            )
+        return "\n".join(lines)
 
     @staticmethod
     def _format_pois(items: list[PoiCandidate]) -> str:

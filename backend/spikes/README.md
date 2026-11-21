@@ -23,6 +23,7 @@ cd backend
 | `12_no_tool_call.py` | 不调工具的真相 | `bind_tools` 0 tool_calls，但 `with_structured_output` 仍返回对象（因为强制 tool_choice） |
 | `13_llm_composer.py` | 真实端到端（需网络） | 高德降级时会在 15s 超时失败（预期行为） |
 | `14_composer_fixture.py` | 离线夹具 + 真实 LLM | 1 天 7.3s/3757 tok；3 天 12.0s/5072 tok；validate 均通过 |
+| `15_graph_repair_llm.py` | 接图 + repair 用 LLM | 3 天：compose 10.9s → validate 3 条日期错 → repair 8.3s → ok；两次调用合计 9624 tok |
 
 ## 关键结论（写进设计里的）
 
@@ -43,3 +44,7 @@ cd backend
 - **酒店**用 `keywords=酒店` 搜出的是连锁快捷酒店且离景点远，正确做法是 `maps_around_search`（会打破三路并行）。
 - **价格估算不稳定**：`ticket_price` / `hotel.estimated_cost` 有时全 0，导致预算无意义。
 - `MockComposer` 的 `distance` 是编的；`LlmComposer` 已改为 haversine 计算。
+- **repair 会重写行程**：要求"只改日期"，模型仍可能整段重排（景点分布变了）。提示词不是契约，
+  所以 repair 之后必须再跑一次 `validate`——这也是"修复闭环"存在的意义。
+- **包装器必须透传接口**：`FaultyComposer` 忘了透传 `last_usage`，导致 token 静默变 0。
+  鸭子类型没有编译期检查，接图时要显式核对"工具箱/生成器"暴露的属性。
