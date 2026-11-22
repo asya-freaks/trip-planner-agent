@@ -34,6 +34,9 @@ COMPOSE_USER_TEMPLATE = """请为 {city} 生成 {travel_days} 天行程（{start
 
 天气（只作为安排室内/室外活动的参考）：
 {weather}
+
+参考资料（只用于补全事实，不得改变行程结构；引用时标注 [编号]）：
+{references}
 """
 
 REPAIR_TEMPLATE = """上一版行程没有通过校验，请只修正下列问题，其余保持不变：

@@ -21,9 +21,14 @@ from .fixture_toolbox import FixtureToolbox
 from .graph import build_graph
 from .llm_composer import LlmComposer
 from .mcp_client import AmapMcpSession
+from .rag.index import KnowledgeIndex
+from .rag.loader import load_cards
+from .rag.retriever import Retriever
 from .tools import MockComposer, MockToolbox
 
 FIXTURE_PATH = Path(__file__).resolve().parents[2] / "spikes" / "fixtures" / "beijing.json"
+KNOWLEDGE_PATH = Path(__file__).resolve().parents[2] / "data" / "knowledge" / "beijing.json"
+RAG_CACHE_DIR = Path(__file__).resolve().parents[2] / ".cache" / "rag"
 
 
 class AgentRuntime:
@@ -54,12 +59,24 @@ class AgentRuntime:
             return build_graph(MockToolbox("happy"), MockComposer())
 
         if self.mode == "fixture":
-            return build_graph(FixtureToolbox(FIXTURE_PATH), self._make_composer())
+            return build_graph(
+                FixtureToolbox(FIXTURE_PATH), self._make_composer(), self._make_retriever()
+            )
 
         settings = get_settings()
         self._session = AmapMcpSession(api_key=settings.amap_api_key)
         await self._session.start()
-        return build_graph(AmapToolbox(self._session), self._make_composer())
+        return build_graph(
+            AmapToolbox(self._session), self._make_composer(), self._make_retriever()
+        )
+
+    @staticmethod
+    def _make_retriever() -> Retriever:
+        """索引构建约 0.1s（有缓存时只加载），只在首次请求时做一次。"""
+
+        cards = load_cards(KNOWLEDGE_PATH, verified_only=True)
+        index = KnowledgeIndex.build(cards, cache_dir=RAG_CACHE_DIR)
+        return Retriever(index)
 
     @staticmethod
     def _make_composer() -> LlmComposer:

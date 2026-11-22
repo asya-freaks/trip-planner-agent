@@ -107,6 +107,7 @@ class MockComposer:
         weather: list[WeatherInfo],
         hotels: list[PoiCandidate],
         feedback: list[str],
+        references: list[dict] | None = None,
         current: TripPlan | None = None,
     ) -> TripPlan:
         await asyncio.sleep(0.05)

@@ -45,11 +45,12 @@ class LlmComposer:
         weather: list[WeatherInfo],
         hotels: list[PoiCandidate],
         feedback: list[str],
+        references: list[dict] | None = None,
         current: TripPlan | None = None,
     ) -> TripPlan:
         """feedback 非空 = 修复模式；current 是上一版，用来让模型"只改问题，别重写"。"""
 
-        prompt = self._build_prompt(request, attractions, weather, hotels, feedback, current)
+        prompt = self._build_prompt(request, attractions, weather, hotels, feedback, references, current)
         self.last_prompt = prompt  # 排障用：修复时能看到到底喂了什么
 
         try:
@@ -73,6 +74,7 @@ class LlmComposer:
         weather: list[WeatherInfo],
         hotels: list[PoiCandidate],
         feedback: list[str],
+        references: list[dict] | None = None,
         current: TripPlan | None = None,
     ) -> str:
         prompt = COMPOSE_USER_TEMPLATE.format(
@@ -87,6 +89,7 @@ class LlmComposer:
             poi_candidates=self._format_pois(attractions),
             hotel_candidates=self._format_pois(hotels),
             weather=self._format_weather(weather),
+            references=self._format_references(references),
         )
         if feedback:
             prompt += "\n" + REPAIR_TEMPLATE.format(
@@ -96,6 +99,19 @@ class LlmComposer:
                 prompt += "\n当前版本（只修正上面的问题，其余保持不变，不要重写文案）：\n"
                 prompt += self._format_plan_digest(current)
         return COMPOSE_SYSTEM + "\n\n" + prompt
+
+    @staticmethod
+    def _format_references(references: list[dict] | None) -> str:
+        """把检索结果拼成带编号的参考资料；没有就明确告诉模型"别编"。"""
+
+        if not references:
+            return "（本次没有检索到相关资料。不要编造开放时间、预约政策、票价等具体信息。）"
+        blocks = []
+        for ref in references:
+            blocks.append(
+                f"[{ref['id']}] {ref['title']}（相关性 {ref['score']}，来源 {ref['source']}）\n{ref['text']}"
+            )
+        return "\n\n".join(blocks)
 
     @staticmethod
     def _format_plan_digest(plan: TripPlan) -> str:

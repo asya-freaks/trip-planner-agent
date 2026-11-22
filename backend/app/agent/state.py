@@ -60,6 +60,10 @@ class TripState(TypedDict, total=False):
     weather: list[WeatherInfo]
     hotels: list[PoiCandidate]
 
+    # ---- 检索增强（A6）----
+    references: list[dict]
+    retrieval_miss: bool
+
     # ---- 汇总与生成 ----
     draft: TripPlan | None
 

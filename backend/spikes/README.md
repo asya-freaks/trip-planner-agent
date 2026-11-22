@@ -78,4 +78,26 @@ cd backend
 - **评测集的"唯一正确答案"是伪假设**：query "去八达岭怎么走最方便" 命中 bj-017（877 路），
   而我标注的期望是 bj-018（京张高铁）。两条都算对，错的是评测标注。应改用 hit@k + 可接受集合。
 
+## RAG 检索（`21`–`24`）
+
+| 脚本 | 验证什么 | 结论 |
+|---|---|---|
+| `21_rag_demo.py` | 检索 + 评测 | **hit@4 = 9/9**，负样本误放 **0/3**（阈值 0.60） |
+| `22_query_tuning.py` | query 写法对比 | 泛化 query（"北京 预约 开放时间 交通 避坑"）**0 条过阈值**；"北京旅行注意事项" 仅 0.64 |
+| `23_poi_query.py` | 景点名 query | "故宫博物院 预约 开放时间" **0.756**、"北京地铁 票价" **0.753**、"中国国家博物馆 预约" **0.741** |
+| `24_rag_graph.py` | 图集成（离线） | references 4 条；compose 1 次、validate 1 次 |
+
+**关键结论**：向量检索要求 **query 和 chunk 一样具体**。泛化的"北京注意事项"召不回
+"故宫周一闭馆"，所以 `retrieve` 必须依赖 `search_pois` 的候选景点名。
+
+**踩到的坑（很重要）**：LangGraph 的多入边节点**不是自动 join**。compose 的三个上游分别在
+第 1、2 个 super-step 完成时，会被触发**两次**（模型调用翻倍）。修法是显式多起点边：
+
+```python
+graph.add_edge(["fetch_weather", "search_hotels", "retrieve"], "compose")
+```
+
+回归测试：`tests/test_graph_topology.py`（断言 compose/validate 各只执行一次）。
+
+
 

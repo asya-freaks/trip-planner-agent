@@ -49,3 +49,6 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
+# RAG 向量索引缓存（内容寻址，可重建）
+.cache/
+

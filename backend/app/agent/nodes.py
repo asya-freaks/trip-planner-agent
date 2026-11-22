@@ -1,9 +1,13 @@
-"""阶段 1 / A2：节点。每个节点只做一件事，失败一律翻译成状态。
+"""阶段 1 / A3：节点。每个节点只做一件事，失败一律翻译成状态。
 
 约定：
   * 节点返回 dict，只包含"我改了的字段"；框架负责 merge。
   * 有 IO 的节点自己 try/except，把异常写进 errors 和 trace，绝不向上抛。
   * 纯规则调用 rules.py，节点本身只负责计时和装配。
+
+A6（RAG）新增：
+  * retrieve 节点：依赖 search_pois 的候选景点名（实测证明"具体 query"才召得回）
+  * compose/repair 把 references 一起传给生成器
 """
 
 import time
@@ -28,15 +32,27 @@ def route_after_validate(state: TripState) -> str:
     return "degraded"
 
 
-class Nodes:
-    """把所有节点绑在一个对象上，依赖（工具、生成器）从构造函数注入。
+def build_rag_queries(request: TripRequest, attractions) -> list[str]:
+    """用"景点名 + 意图"构造 query。
 
-    这样 A3 换成真高德、真模型时，只换注入的对象，节点代码不动。
+    实测（spikes/22、23）：泛化 query（"北京 预约 开放时间"）全部低于阈值，
+    而"故宫博物院 预约 开放时间"能到 0.756。向量检索要求 query 和 chunk 一样具体。
     """
 
-    def __init__(self, toolbox, composer) -> None:
+    queries = [f"{poi.name} 预约 开放时间" for poi in attractions[:4]]
+    if request.free_text_input:
+        queries.append(f"{request.city} {request.free_text_input}")
+    queries.append(f"{request.city} 旅行注意事项")
+    return queries
+
+
+class Nodes:
+    """把所有节点绑在一个对象上，依赖（工具、生成器、检索器）从构造函数注入。"""
+
+    def __init__(self, toolbox, composer, retriever=None) -> None:
         self.toolbox = toolbox
         self.composer = composer
+        self.retriever = retriever
 
     # ---------- 入口 ----------
     async def intake(self, state: TripState) -> dict:
@@ -106,6 +122,44 @@ class Nodes:
                 "errors": [f"酒店搜索失败：{exc}"],
             }
 
+    # ---------- 检索（依赖景点候选）----------
+    async def retrieve(self, state: TripState) -> dict:
+        started = time.perf_counter()
+
+        if self.retriever is None:
+            return {
+                "references": [],
+                "retrieval_miss": True,
+                "trace": [_trace("rag.retrieve", True, started)],
+            }
+
+        try:
+            request = state["request"]
+            queries = build_rag_queries(request, state.get("attractions", []))
+            docs = self.retriever.search(queries, city=request.city)
+            references = [
+                {
+                    "id": doc.card.id,
+                    "title": doc.card.title,
+                    "text": doc.card.text,
+                    "score": round(doc.score, 3),
+                    "source": doc.card.source,
+                }
+                for doc in docs
+            ]
+            return {
+                "references": references,
+                "retrieval_miss": not references,
+                "trace": [_trace("rag.retrieve", True, started)],
+            }
+        except Exception as exc:
+            return {
+                "references": [],
+                "retrieval_miss": True,
+                "trace": [_trace("rag.retrieve", False, started, str(exc))],
+                "errors": [f"知识检索失败：{exc}"],
+            }
+
     # ---------- 生成 ----------
     async def compose(self, state: TripState) -> dict:
         started = time.perf_counter()
@@ -116,6 +170,7 @@ class Nodes:
                 state.get("weather", []),
                 state.get("hotels", []),
                 state.get("validation_errors", []),
+                references=state.get("references", []),
             )
             usage = getattr(self.composer, "last_usage", None) or {}
             return {
@@ -150,11 +205,11 @@ class Nodes:
         attempts = state.get("repair_attempts", 0) + 1
         request = state["request"]
         draft: TripPlan | None = state.get("draft")
+        references = state.get("references", [])
         notes: list[str] = []
         usage: dict[str, int] = {}
 
         if draft is None:
-            # 没有草案可修：只能让模型从头来一次
             try:
                 draft = await self.composer.compose(
                     request,
@@ -162,6 +217,7 @@ class Nodes:
                     state.get("weather", []),
                     state.get("hotels", []),
                     state.get("validation_errors", []),
+                    references=references,
                 )
                 usage = getattr(self.composer, "last_usage", None) or {}
                 notes.append("没有草案，已请求模型重新生成")
@@ -172,11 +228,9 @@ class Nodes:
                     "errors": [f"模型重生成失败：{exc}"],
                 }
         else:
-            # 第 1 级：机械修复（免费、确定）
             fixed, notes = mechanical_repair(draft)
             remaining = validate_plan(fixed, request)
 
-            # 第 2 级：机械修不动的，带错误清单问模型一次
             if remaining:
                 try:
                     fixed = await self.composer.compose(
@@ -185,6 +239,7 @@ class Nodes:
                         state.get("weather", []),
                         state.get("hotels", []),
                         remaining,
+                        references=references,
                         current=fixed,
                     )
                     usage = getattr(self.composer, "last_usage", None) or {}
