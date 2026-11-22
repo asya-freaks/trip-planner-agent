@@ -48,3 +48,15 @@ cd backend
   所以 repair 之后必须再跑一次 `validate`——这也是"修复闭环"存在的意义。
 - **包装器必须透传接口**：`FaultyComposer` 忘了透传 `last_usage`，导致 token 静默变 0。
   鸭子类型没有编译期检查，接图时要显式核对"工具箱/生成器"暴露的属性。
+
+## RAG spike（`17`/`18`）结论
+
+1. **DeepSeek 端点不支持 `/embeddings`**：4 个常见 model 名全部 404。
+2. **HuggingFace 直连超时，`hf-mirror.com` 可用（1.5s）**：需设 `HF_ENDPOINT=https://hf-mirror.com`。
+3. **fastembed + `BAAI/bge-small-zh-v1.5` 可用**：512 维；冷启动 38.8s（含下载 34s），
+   **热启动 0.16s**；查询编码 3.7ms；50 条数据"编码 + 打分" 12.6ms。
+4. **检索分数不高**：query "故宫周一开门吗" 的最佳匹配余弦只有 **0.642**，第二名 0.533。
+   所以阈值必须标定，不能拍脑袋写 0.8。
+5. **依赖副作用**：fastembed 把 `huggingface-hub` 降到 1.33.0、`loguru` 降到 0.7.3；
+   11 个测试 + hello-agents 导入均通过。这是"加一个依赖会悄悄改动别的依赖"的活例子。
+
