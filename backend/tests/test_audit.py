@@ -1,7 +1,7 @@
-"""事实审计测试：防幻觉第 2、3 层的可执行规格。"""
+"""事实审计测试：防幻觉第 2、3 层 + 逻辑冲突的可执行规格。"""
 
-from app.agent.rules import audit_citations, audit_grounding
-from app.models.schemas import DayPlan, Hotel, TripPlan
+from app.agent.rules import audit_citations, audit_closure_conflicts, audit_grounding
+from app.models.schemas import Attraction, DayPlan, Hotel, Location, TripPlan
 
 
 def _plan(text: str) -> TripPlan:
@@ -22,6 +22,36 @@ def _plan(text: str) -> TripPlan:
         days=[day],
         weather_info=[],
         overall_suggestions=text,
+    )
+
+
+def _plan_on(date_str: str, attraction_name: str) -> TripPlan:
+    day = DayPlan(
+        date=date_str,
+        day_index=0,
+        description="",
+        transportation="公共交通",
+        accommodation="经济型酒店",
+        hotel=Hotel(name="某酒店"),
+        attractions=[
+            Attraction(
+                name=attraction_name,
+                address="某地址",
+                location=Location(longitude=116.397, latitude=39.918),
+                visit_duration=180,
+                description="",
+                category="历史",
+            )
+        ],
+        meals=[],
+    )
+    return TripPlan(
+        city="北京",
+        start_date=date_str,
+        end_date=date_str,
+        days=[day],
+        weather_info=[],
+        overall_suggestions="",
     )
 
 
@@ -60,3 +90,12 @@ def test_claim_not_in_references_warns():
     references = [dict(REFS[0], text="香山红叶季在十月下旬。")]
     warnings = audit_grounding(_plan("故宫 16:00 停止入场。"), references)
     assert any("找不到依据" in warning for warning in warnings)
+
+
+def test_monday_closure_conflict_is_blocking():
+    errors = audit_closure_conflicts(_plan_on("2026-11-23", "故宫博物院"), REFS)
+    assert errors == ["故宫博物院 被安排在周一（2026-11-23），但资料显示周一闭馆"]
+
+
+def test_sunday_has_no_closure_conflict():
+    assert audit_closure_conflicts(_plan_on("2026-11-22", "故宫博物院"), REFS) == []

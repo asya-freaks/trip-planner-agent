@@ -189,3 +189,35 @@ def audit_grounding(plan: TripPlan, references: list[dict]) -> list[str]:
             elif _claim_token(claim) not in corpus:
                 warnings.append(f"{label}断言在资料中找不到依据：{claim}")
     return list(dict.fromkeys(warnings))
+
+
+def audit_closure_conflicts(plan: TripPlan, references: list[dict]) -> list[str]:
+    """逻辑冲突：把"周一闭馆"的景点排在周一 → 阻断级错误。
+
+    这是"极性"唯一能被代码可靠卡住的地方：
+    我们判断不了用户问题的语气，但能判断"行程日期 vs 资料约束"是否矛盾。
+    """
+
+    closed_on_monday = [
+        ref for ref in references
+        if "周一" in ref.get("text", "") and "闭馆" in ref.get("text", "")
+    ]
+    if not closed_on_monday:
+        return []
+
+    errors: list[str] = []
+    for day in plan.days:
+        try:
+            weekday = date.fromisoformat(day.date).weekday()
+        except ValueError:
+            continue
+        if weekday != 0:      # 0 = 周一
+            continue
+        for attraction in day.attractions:
+            for ref in closed_on_monday:
+                haystack = ref.get("text", "") + ref.get("title", "")
+                if attraction.name and attraction.name in haystack:
+                    errors.append(
+                        f"{attraction.name} 被安排在周一（{day.date}），但资料显示周一闭馆"
+                    )
+    return list(dict.fromkeys(errors))

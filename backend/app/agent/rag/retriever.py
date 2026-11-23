@@ -13,8 +13,12 @@ import numpy as np
 from .index import KnowledgeIndex
 from .loader import Card
 
-# 标定依据：spikes/20_threshold_calibration.py，12 条 query（9 正 / 3 负）
-DEFAULT_THRESHOLD = 0.60
+# 标定依据：spikes/27_eval30.py，30 条用例（20 正 / 10 负，不加 city 过滤的最坏情况）
+#   正样本 top1: min 0.621 / mean 0.701
+#   负样本 top1: min 0.434 / max 0.609 / mean 0.520
+# 间隔只有 0.012，非常脆弱：0.61 就能做到 20/20 + 0/10，但那是在 30 条上手调出来的。
+# 取 0.62 留一点余量；新增难负例后必须重新标定。
+DEFAULT_THRESHOLD = 0.62
 DEFAULT_TOP_K = 4
 
 

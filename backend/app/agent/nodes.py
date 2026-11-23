@@ -14,7 +14,13 @@ import time
 import uuid
 
 from ..models.schemas import TripPlan, TripRequest
-from .rules import audit_citations, audit_grounding, mechanical_repair, validate_plan
+from .rules import (
+    audit_citations,
+    audit_closure_conflicts,
+    audit_grounding,
+    mechanical_repair,
+    validate_plan,
+)
 from .state import ToolTrace, TripState
 
 
@@ -196,8 +202,9 @@ class Nodes:
             errors = ["没有可校验的草案"]
         else:
             errors = validate_plan(draft, state["request"])
-            errors += audit_citations(draft, references)   # 阻断：引用了不存在的资料
-            warnings = audit_grounding(draft, references)   # 告警：具体断言无依据
+            errors += audit_citations(draft, references)         # 阻断：引用了不存在的资料
+            errors += audit_closure_conflicts(draft, references)  # 阻断：周一闭馆的景点排周一
+            warnings = audit_grounding(draft, references)         # 告警：具体断言无依据
 
         return {
             "validation_errors": errors,
