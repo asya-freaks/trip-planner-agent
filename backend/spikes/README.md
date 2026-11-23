@@ -99,5 +99,25 @@ graph.add_edge(["fetch_weather", "search_hotels", "retrieve"], "compose")
 
 回归测试：`tests/test_graph_topology.py`（断言 compose/validate 各只执行一次）。
 
+## RAG 注入与事实审计（`25`/`26`）
+
+| case | references | prompt tok | total tok | 引用标注 | 无依据的具体断言 |
+|---|---|---|---|---|---|
+| 北京 + 真实资料 | 4 | 2656 | 4210 | 4 个全部有效 | 0 |
+| 北京 + 强制空 | 0 | 2356 | 3821 | 无 | **0**（模型自己写"本次无检索资料，不作具体说明"） |
+| 上海（库无覆盖） | 0 | 2333 | 3666 | 无 | **0** |
+
+参考资料的 prompt 成本约 **+300 token（+10%）**。本次采样（n=1）没有出现幻觉，
+但**提示词不是契约**，所以补了代码层审计：
+
+| 函数 | 强度 | 规则 |
+|---|---|---|
+| `audit_citations` | **阻断**（进 `validation_errors`，触发 repair） | 正文里的 `[bj-xxx]` 必须在本次 references 中 |
+| `audit_grounding` | **告警**（进 `warnings`，不阻断） | 闭馆日 / 开放时刻 / 门票价 / 提前 N 天，必须能在资料原文找到对应 token |
+
+已知局限：token 级匹配不等于语义蕴含；正则只覆盖四类高频断言；
+"建议提前预约"这类泛化建议故意不拦（否则会误伤）。
+
+
 
 

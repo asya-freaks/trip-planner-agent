@@ -64,6 +64,9 @@ class TripState(TypedDict, total=False):
     references: list[dict]
     retrieval_miss: bool
 
+    # ---- 事实审计告警（单写者：validate；不阻断，只暴露）----
+    warnings: list[str]
+
     # ---- 汇总与生成 ----
     draft: TripPlan | None
 

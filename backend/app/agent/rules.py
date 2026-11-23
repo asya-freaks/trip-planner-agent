@@ -6,6 +6,7 @@
 """
 
 from datetime import date, timedelta
+import re
 
 from ..models.schemas import Budget, DayPlan, Meal, TripPlan, TripRequest
 
@@ -126,3 +127,65 @@ def mechanical_repair(plan: TripPlan) -> tuple[TripPlan, list[str]]:
     repaired = plan.model_copy(update={"days": repaired_days})
     repaired = repaired.model_copy(update={"budget": recompute_budget(repaired_days)})
     return repaired, notes
+
+
+# ---------- 事实审计（防幻觉第 2、3 层）----------
+
+CITATION_RE = re.compile(r"\[(bj-\d{3})\]")
+
+# 只审计"具体到可核对"的断言；"建议提前预约"这种泛化建议不拦
+_GROUNDING_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"周[一二三四五六日]\s*(?:全天)?闭馆"), "闭馆日"),
+    (re.compile(r"\d{1,2}[:：]\d{2}\s*(?:停止入馆|停止入场|开放|闭馆)"), "开放时刻"),
+    (re.compile(r"门票\s*\d+\s*元"), "门票价格"),
+    (re.compile(r"提前\s*\d+\s*天"), "提前预约天数"),
+)
+
+
+def plan_prose(plan: TripPlan) -> str:
+    """模型生成的全部散文（审计范围）。事实字段（坐标/天气/预算）不在其中。"""
+
+    parts = [plan.overall_suggestions]
+    for day in plan.days:
+        parts.append(day.description)
+        parts.extend(attraction.description for attraction in day.attractions)
+    return "\n".join(part for part in parts if part)
+
+
+def _compact(text: str) -> str:
+    return re.sub(r"\s+", "", text)
+
+
+def _claim_token(matched: str) -> str:
+    """抽出断言里最该被核对的那一小段：时刻 / 数字 / 周几。"""
+
+    for pattern in (r"\d{1,2}[:：]\d{2}", r"\d+", r"周[一二三四五六日]"):
+        found = re.search(pattern, matched)
+        if found:
+            return _compact(found.group())
+    return _compact(matched)
+
+
+def audit_citations(plan: TripPlan, references: list[dict]) -> list[str]:
+    """引用了本次没有提供的资料编号 → 阻断级错误（模型在编来源）。"""
+
+    allowed = {ref.get("id") for ref in references}
+    cited = set(CITATION_RE.findall(plan_prose(plan)))
+    return [f"引用了不存在的资料编号：{cid}" for cid in sorted(cited - allowed) if cid]
+
+
+def audit_grounding(plan: TripPlan, references: list[dict]) -> list[str]:
+    """具体断言必须在参考资料里找到依据，否则告警（不阻断，但要暴露）。"""
+
+    prose = plan_prose(plan)
+    corpus = _compact(" ".join(ref.get("text", "") for ref in references))
+
+    warnings: list[str] = []
+    for pattern, label in _GROUNDING_RULES:
+        for match in pattern.finditer(prose):
+            claim = match.group(0)
+            if not references:
+                warnings.append(f"无参考资料却断言{label}：{claim}")
+            elif _claim_token(claim) not in corpus:
+                warnings.append(f"{label}断言在资料中找不到依据：{claim}")
+    return list(dict.fromkeys(warnings))

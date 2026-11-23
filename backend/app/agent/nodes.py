@@ -14,7 +14,7 @@ import time
 import uuid
 
 from ..models.schemas import TripPlan, TripRequest
-from .rules import mechanical_repair, validate_plan
+from .rules import audit_citations, audit_grounding, mechanical_repair, validate_plan
 from .state import ToolTrace, TripState
 
 
@@ -189,12 +189,19 @@ class Nodes:
     async def validate(self, state: TripState) -> dict:
         started = time.perf_counter()
         draft: TripPlan | None = state.get("draft")
+        references = state.get("references", [])
+        warnings: list[str] = []
+
         if draft is None:
             errors = ["没有可校验的草案"]
         else:
             errors = validate_plan(draft, state["request"])
+            errors += audit_citations(draft, references)   # 阻断：引用了不存在的资料
+            warnings = audit_grounding(draft, references)   # 告警：具体断言无依据
+
         return {
             "validation_errors": errors,
+            "warnings": warnings,
             "status": "ok" if not errors else "running",
             "trace": [_trace("validate", not errors, started)],
         }
