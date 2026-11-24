@@ -11,7 +11,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from ..agent.runtime import close_runtime
 from ..config import get_settings, print_config, validate_config
-from .routes import map as map_routes
 from .routes import poi, trip
 
 settings = get_settings()
@@ -62,7 +61,6 @@ app.add_middleware(
 
 app.include_router(trip.router, prefix="/api")
 app.include_router(poi.router, prefix="/api")
-app.include_router(map_routes.router, prefix="/api")
 
 
 @app.get("/")

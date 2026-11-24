@@ -69,15 +69,13 @@ backend/
 │   │   ├── guards.py       # 三道闸（动作/成本）
 │   │   ├── trace.py        # span 树 + JSONL + SSE 事件
 │   │   └── rag/            # loader / chunker / index / retriever
-│   ├── api/routes/         # trip（plan/stream/trace）、poi、map
+│   ├── api/routes/         # trip（plan/stream/trace）、poi（仅图片）
 │   ├── models/schemas.py   # 对外契约（TripPlan / TripRequest）
-│   └── services/           # 旧的地图/图片服务（仍被 /api/map、/api/poi 使用）
+│   └── services/           # 图片服务（Unsplash）
 ├── tests/                  # 36 个测试
 ├── spikes/                 # 29 个验证脚本 + 夹具
 ├── data/knowledge/         # 50 条北京知识卡（verified）
-├── requirements.txt        # 运行时（含旧服务的 hello-agents）
-├── requirements.agent.txt  # Agent 栈（与 hello-agents 的 openai 约束冲突，暂分开放）
-└── requirements.rag.txt    # fastembed
+└── requirements.txt        # 单一依赖清单（含 Agent 栈与 RAG）
 docs/                       # 面试 playbook / 速查表
 ```
 
@@ -92,10 +90,8 @@ cd backend
 uv venv --python 3.12
 .\.venv\Scripts\Activate.ps1
 
-# 2. 依赖（分三份：运行时 / Agent / RAG）
-uv pip install -r requirements.txt
-uv pip install -r requirements.agent.txt
-uv pip install -r requirements.rag.txt
+# 2. 依赖（单一清单；可复现安装用 lock）
+uv pip install -r requirements.lock
 
 # 3. 配置
 copy .env.example .env      # 填 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL_ID / AMAP_API_KEY
@@ -128,8 +124,7 @@ uvicorn app.api.main:app --port 8000
 | POST | `/api/trip/plan/stream` | SSE：`span_start / span_end / final / error` |
 | GET | `/api/trip/trace/{trace_id}` | 查询一次请求的 span 树 |
 | GET | `/api/trip/health` | 健康检查（不触发 MCP 启动） |
-| GET | `/api/poi/photo` | 景点图片（前端唯一使用的旧接口） |
-| GET/POST | `/api/map/*`、`/api/poi/*` | 旧的地图/POI 接口（保留） |
+| GET | `/api/poi/photo` | 景点图片（Unsplash，前端 Result.vue 在用） |
 
 ---
 
