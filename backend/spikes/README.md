@@ -138,6 +138,29 @@ Trace：`trace_id` + span 树，JSONL 追加写到 `.cache/traces/`。
 3. **`time.sleep(0.005)` 在 Windows 上不可靠**（时钟粒度约 15.6ms），
    sleep 可能变 0ms，导致"deadline 测试"假通过/假失败 → 改为直接改 `started_at`。
 
+## 阶段 3：SSE（`29`）
+
+`POST /api/trip/plan/stream` → `EventSourceResponse`，事件类型 `span_start / span_end / final / error`。
+实现要点：图在独立 task 里跑，Tracer 把 span 事件投进 `asyncio.Queue`，SSE 生成器消费队列；
+客户端断开 → 取消 task + flush trace + 重置 ContextVar。
+
+实测事件流（mock 模式）：
+
+```
+[0.05s] span_start intake / fetch_weather / search_pois / search_hotels   ← 三路同时开始
+[0.10s] span_end   tool.fetch_weather 52ms / search_pois 52ms / search_hotels 52ms
+[0.16s] final      status=ok days=3
+```
+
+三路工具在同一时刻开始、同一时刻结束 —— **时间戳直接证明了并行**。
+
+三个小坑：
+
+1. `sse-starlette` 用 `\r\n` 分行，测试里按 `\n\n` 切事件会解析失败。
+2. `/trace/..%2Fetc%2Fpasswd` 会被 Starlette 规范化成 404，到不了 handler（仍然是被拒绝）。
+3. Trace 的 `total_ms` 不能用 `max(span.ms)`：并行 span 会重叠，要用 `最晚结束 - 最早开始`。
+
+
 
 
 

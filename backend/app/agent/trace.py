@@ -9,6 +9,7 @@
 import json
 import time
 import uuid
+from collections.abc import Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -24,6 +25,17 @@ _span_stack: ContextVar[tuple[dict, ...]] = ContextVar("agent_span_stack", defau
 class Tracer:
     trace_id: str
     spans: list[dict] = field(default_factory=list)
+    on_event: Callable[[dict], None] | None = None
+
+    def _emit(self, event: dict) -> None:
+        """实时事件出口（SSE 用）。任何异常都不能影响主流程。"""
+
+        if self.on_event is None:
+            return
+        try:
+            self.on_event(event)
+        except Exception:
+            pass
 
     @contextmanager
     def span(self, name: str, kind: str = "node", **attrs):
@@ -40,6 +52,14 @@ class Tracer:
         }
         token = _span_stack.set(stack + (span,))
         started = time.perf_counter()
+        self._emit({
+            "type": "span_start",
+            "trace_id": self.trace_id,
+            "span_id": span["span_id"],
+            "parent_id": span["parent_id"],
+            "name": name,
+            "kind": kind,
+        })
         try:
             yield span
         except Exception as exc:
@@ -50,6 +70,17 @@ class Tracer:
             _span_stack.reset(token)
             span["ms"] = int((time.perf_counter() - started) * 1000)
             self.spans.append(span)
+            self._emit({
+                "type": "span_end",
+                "trace_id": self.trace_id,
+                "span_id": span["span_id"],
+                "parent_id": span["parent_id"],
+                "name": name,
+                "kind": kind,
+                "ms": span["ms"],
+                "ok": span["ok"],
+                "tokens": span["attrs"].get("tokens"),
+            })
 
     def current_span(self) -> dict | None:
         stack = _span_stack.get()
@@ -76,8 +107,8 @@ class Tracer:
 _tracer: ContextVar[Tracer | None] = ContextVar("agent_tracer", default=None)
 
 
-def start_trace(trace_id: str | None = None) -> Tracer:
-    tracer = Tracer(trace_id=trace_id or uuid.uuid4().hex[:8])
+def start_trace(trace_id: str | None = None, on_event: Callable[[dict], None] | None = None) -> Tracer:
+    tracer = Tracer(trace_id=trace_id or uuid.uuid4().hex[:8], on_event=on_event)
     _tracer.set(tracer)
     _span_stack.set(())
     return tracer
