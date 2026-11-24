@@ -221,3 +221,23 @@ def audit_closure_conflicts(plan: TripPlan, references: list[dict]) -> list[str]
                         f"{attraction.name} 被安排在周一（{day.date}），但资料显示周一闭馆"
                     )
     return list(dict.fromkeys(errors))
+
+
+def collect_validation(
+    plan: TripPlan,
+    request: TripRequest,
+    references: list[dict] | None = None,
+) -> tuple[list[str], list[str]]:
+    """一次算全：阻断级错误 + 告警。
+
+    唯一入口。validate 节点和 repair 节点都必须调它——
+    以前 repair 只调 validate_plan，导致"引用错误 / 周一闭馆冲突"被漏掉：
+    remaining 为空 → 不调模型 → 同样的错再出现 → 白白降级，模型全程不知道自己错在哪。
+    """
+
+    refs = references or []
+    errors = validate_plan(plan, request)
+    errors += audit_citations(plan, refs)
+    errors += audit_closure_conflicts(plan, refs)
+    warnings = audit_grounding(plan, refs)
+    return errors, warnings

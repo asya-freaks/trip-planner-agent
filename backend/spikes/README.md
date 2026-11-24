@@ -160,6 +160,25 @@ Trace：`trace_id` + span 树，JSONL 追加写到 `.cache/traces/`。
 2. `/trace/..%2Fetc%2Fpasswd` 会被 Starlette 规范化成 404，到不了 handler（仍然是被拒绝）。
 3. Trace 的 `total_ms` 不能用 `max(span.ms)`：并行 span 会重叠，要用 `最晚结束 - 最早开始`。
 
+## Bug 修复：repair 的校验不全（`30`）
+
+**问题**：`validate` 节点算全套（结构 + 引用 + 周一冲突），但 `repair` 里只调了 `validate_plan`。
+于是只有"引用错误"或"故宫排周一"时，`remaining` 为空 → 不调模型 → 机械修复也改不动 →
+下一轮同样错 → 直接降级，模型全程不知道自己错在哪。
+
+**修复**：把校验收成唯一入口 `rules.collect_validation(plan, request, references)`，
+`validate` 和 `repair` 都调它；新增 `tests/test_repair_pipeline.py` 两条回归。
+
+**验证**（`spikes/30_repair_closure.py`）：
+
+```
+status: ok
+compose/repair 调用次数: 2
+第 2 次 feedback: ['故宫博物院 被安排在周一（2026-11-23），但资料显示周一闭馆']
+最终行程: 2026-11-22 故宫博物院 / 2026-11-23 天安门广场
+```
+
+
 
 
 
