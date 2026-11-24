@@ -1,212 +1,165 @@
-# HelloAgents智能旅行助手 🌍✈️
+# 智能旅行规划 Agent（LangGraph）
 
-基于HelloAgents框架构建的智能旅行规划助手,集成高德地图MCP服务,提供个性化的旅行计划生成。
+把原来的「HelloAgents 四段串行 prompt 流水线」重构为 **LangGraph 状态图**，保留 FastAPI + Vue3 的业务外壳，并补齐真实工具调用、RAG、流式输出与工程护栏。
 
-## ✨ 功能特点
-
-- 🤖 **AI驱动的旅行规划**: 基于HelloAgents框架的SimpleAgent,智能生成详细的多日旅程
-- 🗺️ **高德地图集成**: 通过MCP协议接入高德地图服务,支持景点搜索、路线规划、天气查询
-- 🧠 **智能工具调用**: Agent自动调用高德地图MCP工具,获取实时POI、路线和天气信息
-- 🎨 **现代化前端**: Vue3 + TypeScript + Vite,响应式设计,流畅的用户体验
-- 📱 **完整功能**: 包含住宿、交通、餐饮和景点游览时间推荐
-
-## 🏗️ 技术栈
-
-### 后端
-- **框架**: HelloAgents (基于SimpleAgent)
-- **API**: FastAPI
-- **MCP工具**: amap-mcp-server (高德地图)
-- **LLM**: 支持多种LLM提供商(OpenAI, DeepSeek等)
-
-### 前端
-- **框架**: Vue 3 + TypeScript
-- **构建工具**: Vite
-- **UI组件库**: Ant Design Vue
-- **地图服务**: 高德地图 JavaScript API
-- **HTTP客户端**: Axios
-
-## 📁 项目结构
-
-```
-helloagents-trip-planner/
-├── backend/                    # 后端服务
-│   ├── app/
-│   │   ├── agents/            # Agent实现
-│   │   │   └── trip_planner_agent.py
-│   │   ├── api/               # FastAPI路由
-│   │   │   ├── main.py
-│   │   │   └── routes/
-│   │   │       ├── trip.py
-│   │   │       └── map.py
-│   │   ├── services/          # 服务层
-│   │   │   ├── amap_service.py
-│   │   │   └── llm_service.py
-│   │   ├── models/            # 数据模型
-│   │   │   └── schemas.py
-│   │   └── config.py          # 配置管理
-│   ├── requirements.txt
-│   ├── .env.example
-│   └── .gitignore
-├── frontend/                   # 前端应用
-│   ├── src/
-│   │   ├── components/        # Vue组件
-│   │   ├── services/          # API服务
-│   │   ├── types/             # TypeScript类型
-│   │   └── views/             # 页面视图
-│   ├── package.json
-│   └── vite.config.ts
-└── README.md
-```
-
-## 🚀 快速开始
-
-### 前提条件
-
-- Python 3.10+
-- Node.js 16+
-- 高德地图API密钥 (Web服务API和Web端(JS API))
-- LLM API密钥 (OpenAI/DeepSeek等)
-
-### 后端安装
-
-1. 进入后端目录
-```bash
-cd backend
-```
-
-2. 创建虚拟环境
-```bash
-python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
-```
-
-3. 安装依赖
-```bash
-pip install -r requirements.txt
-```
-
-4. 配置环境变量
-```bash
-cp .env.example .env
-# 编辑.env文件,填入你的API密钥
-```
-
-5. 启动后端服务
-```bash
-uvicorn app.api.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-### 前端安装
-
-1. 进入前端目录
-```bash
-cd frontend
-```
-
-2. 安装依赖
-```bash
-npm install
-```
-
-3. 配置环境变量
-```bash
-# 创建.env文件, 填入高德地图Web API Key 和 Web端JS API Key
-cp .env.example .env
-```
-
-4. 启动开发服务器
-```bash
-npm run dev
-```
-
-5. 打开浏览器访问 `http://localhost:5173`
-
-## 📝 使用指南
-
-1. 在首页填写旅行信息:
-   - 目的地城市
-   - 旅行日期和天数
-   - 交通方式偏好
-   - 住宿偏好
-   - 旅行风格标签
-
-2. 点击"生成旅行计划"按钮
-
-3. 系统将:
-   - 调用HelloAgents Agent生成初步计划
-   - Agent自动调用高德地图MCP工具搜索景点
-   - Agent获取天气信息和路线规划
-   - 整合所有信息生成完整行程
-
-4. 查看结果:
-   - 每日详细行程
-   - 景点信息与地图标记
-   - 交通路线规划
-   - 天气预报
-   - 餐饮推荐
-
-## 🔧 核心实现
-
-### HelloAgents Agent集成
-
-```python
-from hello_agents import SimpleAgent, HelloAgentsLLM
-from hello_agents.tools import MCPTool
-
-# 创建高德地图MCP工具
-amap_tool = MCPTool(
-    name="amap",
-    server_command=["uvx", "amap-mcp-server"],
-    env={"AMAP_MAPS_API_KEY": "your_api_key"},
-    auto_expand=True
-)
-
-# 创建旅行规划Agent
-agent = SimpleAgent(
-    name="旅行规划助手",
-    llm=HelloAgentsLLM(),
-    system_prompt="你是一个专业的旅行规划助手..."
-)
-
-# 添加工具
-agent.add_tool(amap_tool)
-```
-
-### MCP工具调用
-
-Agent可以自动调用以下高德地图MCP工具:
-- `maps_text_search`: 搜索景点POI
-- `maps_weather`: 查询天气
-- `maps_direction_walking_by_address`: 步行路线规划
-- `maps_direction_driving_by_address`: 驾车路线规划
-- `maps_direction_transit_integrated_by_address`: 公共交通路线规划
-
-## 📄 API文档
-
-启动后端服务后,访问 `http://localhost:8000/docs` 查看完整的API文档。
-
-主要端点:
-- `POST /api/trip/plan` - 生成旅行计划
-- `GET /api/map/poi` - 搜索POI
-- `GET /api/map/weather` - 查询天气
-- `POST /api/map/route` - 规划路线
-
-## 🤝 贡献指南
-
-欢迎提交Pull Request或Issue!
-
-## 📜 开源协议
-
-CC BY-NC-SA 4.0
-
-## 🙏 致谢
-
-- [HelloAgents](https://github.com/datawhalechina/Hello-Agents) - 智能体教程
-- [HelloAgents框架](https://github.com/jjyaoao/HelloAgents) - 智能体框架
-- [高德地图开放平台](https://lbs.amap.com/) - 地图服务
-- [amap-mcp-server](https://github.com/sugarforever/amap-mcp-server) - 高德地图MCP服务器
+> 设计取舍、实测数字、踩坑记录见 [`docs/interview-playbook.md`](docs/interview-playbook.md) 与 [`backend/spikes/README.md`](backend/spikes/README.md)。
 
 ---
 
-**HelloAgents智能旅行助手** - 让旅行计划变得简单而智能 🌈
+## 架构
 
+```
+POST /api/trip/plan/stream
+        │
+        ▼
+   FastAPI 路由 ── 建 trace_id / 预算（ContextVar）──▶ SSE 事件流
+        │
+        ▼
+   LangGraph 状态图
+        │
+        ├─ intake（日期归一化）
+        │
+        ├─▶ search_pois ──▶ retrieve（RAG，依赖景点名）
+        ├─▶ fetch_weather
+        └─▶ search_hotels          （三路并行，retrieve 串在景点之后）
+                 │
+                 ▼  多起点 join
+             compose（function calling 生成 TripPlan）
+                 │
+                 ▼
+             validate（规则 + 引用 + 周一闭馆冲突）
+                 │
+        ┌────────┼─────────┐
+        ▼        ▼         ▼
+       END     repair    degraded
+              （1 次）
+```
+
+---
+
+## 技术栈
+
+| 层 | 选型 |
+|---|---|
+| Web | FastAPI 0.164 + uvicorn |
+| Agent 编排 | LangGraph 1.2.23（StateGraph / 条件边 / fan-out） |
+| 模型 | DeepSeek（OpenAI 兼容），function calling 结构化输出 |
+| 工具 | 自研 MCP stdio 客户端（高德 MCP Server，16 个工具） |
+| RAG | fastembed + bge-small-zh-v1.5（512 维，本地 ONNX）+ numpy 全量余弦 |
+| 校验 | Pydantic 2 + 自写规则/审计层 |
+| 可观测 | 自研 span Tracer + JSONL + SSE 事件 |
+| 前端 | Vue 3 + TypeScript + Vite（未改） |
+
+---
+
+## 目录结构
+
+```
+backend/
+├── app/
+│   ├── agent/              # 新 Agent 层（核心）
+│   │   ├── state.py        # TripState / PoiCandidate / reducer
+│   │   ├── rules.py        # 纯规则：校验、修复、引用与冲突审计
+│   │   ├── nodes.py        # 8 个节点 + 路由函数
+│   │   ├── graph.py        # 建图（并行 / 多起点 join / 条件边）
+│   │   ├── runtime.py      # 装配：amap | fixture | mock 三种后端
+│   │   ├── mcp_client.py   # MCP stdio 会话（握手/超时/探活/重建）
+│   │   ├── amap_toolbox.py # 高德工具箱（过滤/补全）
+│   │   ├── llm_composer.py # function calling + 事实回填
+│   │   ├── guards.py       # 三道闸（动作/成本）
+│   │   ├── trace.py        # span 树 + JSONL + SSE 事件
+│   │   └── rag/            # loader / chunker / index / retriever
+│   ├── api/routes/         # trip（plan/stream/trace）、poi、map
+│   ├── models/schemas.py   # 对外契约（TripPlan / TripRequest）
+│   └── services/           # 旧的地图/图片服务（仍被 /api/map、/api/poi 使用）
+├── tests/                  # 36 个测试
+├── spikes/                 # 29 个验证脚本 + 夹具
+├── data/knowledge/         # 50 条北京知识卡（verified）
+├── requirements.txt        # 运行时（含旧服务的 hello-agents）
+├── requirements.agent.txt  # Agent 栈（与 hello-agents 的 openai 约束冲突，暂分开放）
+└── requirements.rag.txt    # fastembed
+docs/                       # 面试 playbook / 速查表
+```
+
+---
+
+## 快速开始
+
+```powershell
+cd backend
+
+# 1. 环境（Python 3.12，避开 3.14 生态滞后）
+uv venv --python 3.12
+.\.venv\Scripts\Activate.ps1
+
+# 2. 依赖（分三份：运行时 / Agent / RAG）
+uv pip install -r requirements.txt
+uv pip install -r requirements.agent.txt
+uv pip install -r requirements.rag.txt
+
+# 3. 配置
+copy .env.example .env      # 填 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL_ID / AMAP_API_KEY
+
+# 4. 国内下载 embedding 模型需要镜像
+$env:HF_ENDPOINT = "https://hf-mirror.com"
+
+# 5. 高德 MCP 服务：预装一次，避免每次 uvx 解析依赖（25s → ~1s）
+uv tool install --with "pydantic<2.12" amap-mcp-server
+
+# 6. 启动
+uvicorn app.api.main:app --port 8000
+```
+
+`AGENT_BACKEND` 可切换实现：
+
+| 值 | 工具箱 | 生成器 | 用途 |
+|---|---|---|---|
+| `amap`（默认） | 真实高德 MCP | 真实 LLM | 正常使用 |
+| `fixture` | 离线夹具 | 真实 LLM | 网络不稳 / 演示 |
+| `mock` | 假数据 | 假生成器 | pytest |
+
+---
+
+## API
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/trip/plan` | 一次性生成（契约：`TripPlanResponse`） |
+| POST | `/api/trip/plan/stream` | SSE：`span_start / span_end / final / error` |
+| GET | `/api/trip/trace/{trace_id}` | 查询一次请求的 span 树 |
+| GET | `/api/trip/health` | 健康检查（不触发 MCP 启动） |
+| GET | `/api/poi/photo` | 景点图片（前端唯一使用的旧接口） |
+| GET/POST | `/api/map/*`、`/api/poi/*` | 旧的地图/POI 接口（保留） |
+
+---
+
+## 测试
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q
+# 36 passed
+```
+
+覆盖：规则校验 8、契约 3、图拓扑 4、事实审计 7、闸门 7、Trace 4、SSE 3。
+
+---
+
+## 关键设计（都有实测支撑）
+
+1. **事实与创作分层**：`PoiCandidate`（工具给的事实）→ `Attraction`（模型创作），坐标由代码回填，模型改不动。
+2. **RAG 用景点名做 query**：泛化 query 召回 0 条，"故宫博物院 预约 开放时间" 0.756；所以 `retrieve` 串在 `search_pois` 之后。
+3. **阈值 0.62 来自 30 条评测集**：正样本最低 0.621、负样本最高 0.609；hit@4 20/20、误放 0/10。
+4. **三道闸**：`recursion_limit=20`、工具签名去重 + 20 次上限、90s / 30k token 预算。
+5. **修复只给一次**：一次 repair 约 +8.3s / +4.5k token，是例外路径；再失败就降级，不伪造。
+
+---
+
+## 已知限制
+
+- 门票价、房价高德不提供，只有模型估算；全为 0 时隐藏预算卡片。
+- 酒店用 `keywords=酒店` 搜索，质量一般（应改为以景点为中心的周边搜索）。
+- 评测集 30 条，只够方向性验证，不够下结论。
+- 无多轮记忆（每次请求独立）。
+- 前端尚未接入 SSE（仅后端 + curl 验证）。
+- 单 MCP 会话，QPS 有上限。
