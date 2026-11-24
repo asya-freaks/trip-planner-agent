@@ -15,21 +15,23 @@
 from langgraph.graph import END, START, StateGraph
 
 from ..models.schemas import TripRequest
+from .guards import GuardedToolbox
 from .nodes import Nodes, route_after_validate
 from .state import TripState
+from .trace import traced_node
 
 # 与 intake 并行的三路外部工具
 TOOL_NODES = ("search_pois", "fetch_weather", "search_hotels")
 
 
 def build_graph(toolbox, composer, retriever=None):
-    """依赖从外部注入：A2 传 Mock，A3 传真实现，A6 加检索器，图结构不变。"""
+    """依赖从外部注入；工具箱统一套动作闸，节点统一套 span。"""
 
-    nodes = Nodes(toolbox, composer, retriever)
+    nodes = Nodes(GuardedToolbox(toolbox), composer, retriever)
     graph = StateGraph(TripState)
 
     for name in ("intake", *TOOL_NODES, "retrieve", "compose", "validate", "repair", "degraded"):
-        graph.add_node(name, getattr(nodes, name))
+        graph.add_node(name, traced_node(name, getattr(nodes, name)))
 
     graph.add_edge(START, "intake")
     for name in TOOL_NODES:
@@ -54,7 +56,10 @@ def build_graph(toolbox, composer, retriever=None):
     return graph.compile()
 
 
-def initial_state(request: TripRequest) -> dict:
+def initial_state(request: TripRequest, trace_id: str | None = None) -> dict:
     """reducer 字段显式给初值，不依赖框架对"首次写入"的默认处理。"""
 
-    return {"request": request, "trace": [], "errors": [], "token_usage": {}}
+    state = {"request": request, "trace": [], "errors": [], "token_usage": {}}
+    if trace_id:
+        state["trace_id"] = trace_id
+    return state

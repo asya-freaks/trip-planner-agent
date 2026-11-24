@@ -14,6 +14,7 @@ import time
 import uuid
 
 from ..models.schemas import TripPlan, TripRequest
+from .guards import add_tokens
 from .rules import (
     audit_citations,
     audit_closure_conflicts,
@@ -22,6 +23,17 @@ from .rules import (
     validate_plan,
 )
 from .state import ToolTrace, TripState
+from .trace import current_tracer
+
+
+def _account_usage(usage: dict[str, int]) -> None:
+    """把 token 记进预算闸，同时挂到当前 span 上（Trace 要能按 span 汇总）。"""
+
+    add_tokens(usage)
+    tracer = current_tracer()
+    span = tracer.current_span() if tracer else None
+    if span is not None:
+        span["attrs"]["tokens"] = usage
 
 
 def _trace(tool: str, ok: bool, started: float, error: str | None = None) -> ToolTrace:
@@ -84,7 +96,7 @@ class Nodes:
 
         return {
             "request": request,
-            "trace_id": uuid.uuid4().hex[:8],
+            "trace_id": state.get("trace_id") or uuid.uuid4().hex[:8],
             "status": "running",
             "repair_attempts": 0,
             "trace": [_trace("intake", True, started)],
@@ -179,6 +191,7 @@ class Nodes:
                 references=state.get("references", []),
             )
             usage = getattr(self.composer, "last_usage", None) or {}
+            _account_usage(usage)
             return {
                 "draft": draft,
                 "token_usage": usage,
@@ -234,6 +247,7 @@ class Nodes:
                     references=references,
                 )
                 usage = getattr(self.composer, "last_usage", None) or {}
+                _account_usage(usage)
                 notes.append("没有草案，已请求模型重新生成")
             except Exception as exc:
                 return {
@@ -257,6 +271,7 @@ class Nodes:
                         current=fixed,
                     )
                     usage = getattr(self.composer, "last_usage", None) or {}
+                    _account_usage(usage)
                     notes.append(
                         f"机械修复后仍有 {len(remaining)} 条问题，已请求模型修正："
                         + "；".join(remaining[:3])

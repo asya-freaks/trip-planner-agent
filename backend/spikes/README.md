@@ -118,6 +118,27 @@ graph.add_edge(["fetch_weather", "search_hotels", "retrieve"], "compose")
 已知局限：token 级匹配不等于语义蕴含；正则只覆盖四类高频断言；
 "建议提前预约"这类泛化建议故意不拦（否则会误伤）。
 
+## 阶段 3：三道闸 + Trace（`28`）
+
+| 闸 | 实现位置 | 实测 |
+|---|---|---|
+| 深度 | `recursion_limit` | A→B→A 在 3 步抛 `GraphRecursionError` |
+| 动作 | `GuardedToolbox`（签名去重 + 总数上限） | 第二次同参数调用抛 `ToolCallRejected` |
+| 成本 | `Budget`（deadline/token，ContextVar 按请求隔离） | 超时抛 `BudgetExceeded` |
+
+Trace：`trace_id` + span 树，JSONL 追加写到 `.cache/traces/`。
+实测 span 树：`request → node → tool.*`，parent 链正确。
+
+三个坑（都写进代码注释了）：
+
+1. **先构造协程再检查预算** → 被拒绝的调用留下未 await 的协程（`RuntimeWarning`）。
+   改为传 factory，通过闸之后才创建协程。
+2. **span 栈放在 Tracer 实例上**会被并行节点踩乱 → 改为 `ContextVar[tuple]` 栈，
+   每个 Task 一份副本。
+3. **`time.sleep(0.005)` 在 Windows 上不可靠**（时钟粒度约 15.6ms），
+   sleep 可能变 0ms，导致"deadline 测试"假通过/假失败 → 改为直接改 `started_at`。
+
+
 
 
 

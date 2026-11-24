@@ -1,16 +1,23 @@
-"""旅行规划 API（A5：内部换成 LangGraph 图，对外契约不变）。
+"""旅行规划 API（A5 切图 / 阶段3 接入 Trace 与预算闸）。
 
-对外仍然只暴露：
-  POST /api/trip/plan  -> TripPlanResponse{success, message, data: TripPlan}
+对外契约不变：
+  POST /api/trip/plan  -> TripPlanResponse{success, message, data}
   GET  /api/trip/health
 
-新增的只有一个响应头 X-Trace-Id（不改 JSON 结构），方便排查一次请求走了哪些节点。
+阶段 3 新增：
+  * 每个请求生成 trace_id，写 X-Trace-Id 响应头
+  * 请求级预算（90s / 30k token / 20 次工具），超限返回 504
+  * trace 落盘到 backend/.cache/traces/<trace_id>.jsonl
 """
+
+import uuid
 
 from fastapi import APIRouter, HTTPException, Response
 
 from ...agent.graph import initial_state
+from ...agent.guards import BudgetExceeded, reset_budget, start_budget
 from ...agent.runtime import get_runtime
+from ...agent.trace import flush_trace, reset_trace, start_trace
 from ...models.schemas import TripPlanResponse, TripRequest
 
 router = APIRouter(prefix="/trip", tags=["旅行规划"])
@@ -24,19 +31,37 @@ router = APIRouter(prefix="/trip", tags=["旅行规划"])
 )
 async def plan_trip(request: TripRequest, response: Response):
     runtime = get_runtime()
+    trace_id = uuid.uuid4().hex[:8]
 
+    start_trace(trace_id)
+    start_budget()
     try:
         graph = await runtime.graph()
-        result = await graph.ainvoke(initial_state(request), config={"recursion_limit": 20})
+        result = await graph.ainvoke(
+            initial_state(request, trace_id), config={"recursion_limit": 20}
+        )
+    except BudgetExceeded as exc:
+        response.headers["X-Trace-Id"] = trace_id
+        raise HTTPException(
+            status_code=504,
+            detail={"message": "请求预算耗尽，已中止", "error": str(exc), "trace_id": trace_id},
+        ) from exc
     except Exception as exc:
+        response.headers["X-Trace-Id"] = trace_id
         raise HTTPException(
             status_code=503,
-            detail=f"旅行规划服务不可用：{type(exc).__name__}: {exc}",
+            detail={
+                "message": f"旅行规划服务不可用：{type(exc).__name__}",
+                "error": str(exc)[:300],
+                "trace_id": trace_id,
+            },
         ) from exc
+    finally:
+        flush_trace()
+        reset_trace()
+        reset_budget()
 
-    trace_id = result.get("trace_id") or ""
     response.headers["X-Trace-Id"] = trace_id
-
     draft = result.get("draft")
     if draft is None:
         raise HTTPException(
