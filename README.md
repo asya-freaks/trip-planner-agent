@@ -2,7 +2,7 @@
 
 把原来的「HelloAgents 四段串行 prompt 流水线」重构为 **LangGraph 状态图**，保留 FastAPI + Vue3 的业务外壳，并补齐真实工具调用、RAG、流式输出与工程护栏。
 
-> 设计取舍、实测数字、踩坑记录见 [`docs/interview-playbook.md`](docs/interview-playbook.md) 与 [`backend/spikes/README.md`](backend/spikes/README.md)。
+> 设计取舍、实测数字、踩坑记录见 [`backend/spikes/README.md`](backend/spikes/README.md)。
 
 ---
 
@@ -76,7 +76,6 @@ backend/
 ├── spikes/                 # 29 个验证脚本 + 夹具
 ├── data/knowledge/         # 50 条北京知识卡（verified）
 └── requirements.txt        # 单一依赖清单（含 Agent 栈与 RAG）
-docs/                       # 面试 playbook / 速查表
 ```
 
 ---
