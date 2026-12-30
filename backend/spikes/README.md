@@ -12,7 +12,6 @@ cd backend
 | `01_llm_structured.py` | 结构化输出能力 | `json_object` 可用但不保证字段；`json_schema` **不支持**（400）；`function_calling` 可用 |
 | `02_parallel_join.py` | 并行与 join | 三路 1.0/0.6/0.3s → 1.03s（串行 1.90s）；reducer 生效 |
 | `03_same_key_no_reducer.py` | 无 reducer 的并发写 | `InvalidUpdateError`（故意失败，报错即通过） |
-| `04_helloagents_compat.py` | 旧框架与新 SDK | openai 3.56.0 下 hello-agents 0.2.9 正常 |
 | `05_amap_mcp_probe.py` | 高德 MCP 原始返回 | 16 工具；`text_search` 不含坐标；`detail` 才有 `"lng,lat"`；天气仅 4 天 |
 | `06_graph_paths.py` | 三条图路径 | happy→ok / repair→ok / degraded |
 | `07_mcp_session.py` | 会话层 13 项检查 | 启动、握手、超时、业务错误不杀会话、坏命令失败 |
@@ -58,7 +57,7 @@ cd backend
 4. **检索分数不高**：query "故宫周一开门吗" 的最佳匹配余弦只有 **0.642**，第二名 0.533。
    所以阈值必须标定，不能拍脑袋写 0.8。
 5. **依赖副作用**：fastembed 把 `huggingface-hub` 降到 1.33.0、`loguru` 降到 0.7.3；
-   11 个测试 + hello-agents 导入均通过。这是"加一个依赖会悄悄改动别的依赖"的活例子。
+   测试全部通过。这是"加一个依赖会悄悄改动别的依赖"的活例子。
 
 ## 阈值标定（`20_threshold_calibration.py`）
 

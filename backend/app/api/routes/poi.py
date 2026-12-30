@@ -1,7 +1,7 @@
 """POI 图片接口。
 
 这是旧 `/api/poi` 路由里唯一还在被前端使用的接口（Result.vue 的景点配图）。
-旧的 POI 搜索/详情与 `/api/map/*` 已随 hello-agents 一起退场。
+当前仅保留景点图片接口 `GET /api/poi/photo`，由前端 Result.vue 调用。
 """
 
 from fastapi import APIRouter, HTTPException

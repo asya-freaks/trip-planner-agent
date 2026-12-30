@@ -1,6 +1,6 @@
 # 智能旅行规划 Agent（LangGraph）
 
-把原来的「HelloAgents 四段串行 prompt 流水线」重构为 **LangGraph 状态图**，保留 FastAPI + Vue3 的业务外壳，并补齐真实工具调用、RAG、流式输出与工程护栏。
+基于 **LangGraph 状态图**编排的旅行规划 Agent：FastAPI 提供 SSE 流式接口，Vue3 作为前端，接入真实工具调用、RAG 引用审计、流式输出与工程护栏。
 
 > 设计取舍、实测数字、踩坑记录见 [`backend/spikes/README.md`](backend/spikes/README.md)。
 
@@ -48,7 +48,7 @@ POST /api/trip/plan/stream
 | RAG | fastembed + bge-small-zh-v1.5（512 维，本地 ONNX）+ numpy 全量余弦 |
 | 校验 | Pydantic 2 + 自写规则/审计层 |
 | 可观测 | 自研 span Tracer + JSONL + SSE 事件 |
-| 前端 | Vue 3 + TypeScript + Vite（未改） |
+| 前端 | Vue 3 + TypeScript + Vite |
 
 ---
 
